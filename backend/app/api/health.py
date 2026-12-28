@@ -19,3 +19,9 @@ class HealthResponse(BaseModel):
 def health() -> HealthResponse:
     """Process liveness only; no workflow, database, or external-service checks."""
     return HealthResponse(timestamp=datetime.now(UTC))
+
+
+@router.get("/ready")
+def ready() -> dict:
+    """Readiness contract remains local and deterministic; startup validates configured persistence."""
+    return {"status": "ready", "service": "OpsPilot AI API", "version": "0.6.0"}

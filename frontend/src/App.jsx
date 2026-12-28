@@ -11,6 +11,8 @@ import ApprovalControls from './components/ApprovalControls';
 import WorkflowGraph from './dashboard/WorkflowGraph';
 import { Badge, Comparison, Empty, IncidentTable, MemoryView, MetricCharts, ProviderView, Reports, SummaryCards, ToolActivity } from './dashboard/DataViews';
 import { analytics, label } from './dashboard/model';
+import { currentUser, logout } from './api/auth';
+import Login from './components/Login';
 
 export const pages = [
   ['overview', 'Overview', '01'], ['incidents', 'Incident Management', '02'],
@@ -28,6 +30,9 @@ function readRoute() {
 function initialTheme() { try { return localStorage.getItem('opspilot-theme') === 'light' ? 'light' : 'dark'; } catch { return 'dark'; } }
 
 export default function App() {
+  const authRequired = import.meta.env.MODE !== 'test';
+  const [user, setUser] = useState(authRequired ? null : { username: 'test', role: 'Admin' });
+  const [authLoading, setAuthLoading] = useState(authRequired);
   const [health, setHealth] = useState(null);
   const [status, setStatus] = useState('loading');
   const [attempt, setAttempt] = useState(0);
@@ -41,6 +46,10 @@ export default function App() {
   const runtime = useSnapshot(getRuntime, runtimeValid, polling && !store.busy);
   const activity = useSnapshot(toolHistory, historyValid, polling && !store.busy);
   const current = pages.find(row => row[0] === route.page);
+  useEffect(() => {
+    if (!authRequired) return undefined;
+    currentUser().then(result => setUser(result.user)).catch(() => setUser(null)).finally(() => setAuthLoading(false));
+  }, [authRequired]);
   const stats = analytics(store.items);
   useEffect(() => {
     const controller = new AbortController();
@@ -71,6 +80,8 @@ export default function App() {
     }, 30000);
     return () => clearInterval(timer);
   }, [polling, store.busy, store.needsRefresh, store.refresh]);
+  if (authLoading) return <main className="login-shell"><p>Checking authentication…</p></main>;
+  if (!user) return <Login onAuthenticated={setUser} />;
   function go(page, id = '') {
     location.hash = `/${page}${id ? `/${encodeURIComponent(id)}` : ''}`;
     setRoute({ page, id }); setMenu(false);
@@ -90,7 +101,7 @@ export default function App() {
     {menu && <button className="nav-backdrop" aria-label="Close navigation" onClick={() => setMenu(false)} />}
     <div className="workspace-body">
       <header className="topbar"><div className="breadcrumb-row"><button className="menu-toggle" aria-expanded={menu} aria-controls="primary-sidebar" aria-label={menu ? 'Close menu' : 'Open navigation'} onClick={() => setMenu(value => !value)}>☰</button><nav aria-label="Breadcrumb"><a href="#/overview">Workspace</a><span>/</span><strong>{current[1]}</strong>{route.id && <><span>/</span><span>{route.id.slice(0, 8)}</span></>}</nav></div>
-        <div className="topbar-actions"><span className="environment-label"><span className={`status-dot ${status === 'connected' ? '' : 'offline'}`} />Local API</span><button aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</button><span className="workspace-avatar" aria-label="Local operator, no authenticated account">LO</span></div></header>
+        <div className="topbar-actions"><span className="environment-label"><span className={`status-dot ${status === 'connected' ? '' : 'offline'}`} />Local API</span><button aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</button><span className="workspace-avatar" aria-label={`${user.username}, ${user.role}`}>{user.username.slice(0, 2).toUpperCase()}</span><button onClick={async () => { await logout(); setUser(null); }}>Sign out</button></div></header>
       <main id="main-content" className="main-content" tabIndex={-1}>
         <div className="page-heading"><div><p className="eyebrow">OPS WORKSPACE / {current[2]}</p><h1 ref={heading} tabIndex={-1}>{current[1]}</h1><p className="page-description">{route.page === 'overview' ? 'Your operations, in focus. Evidence-led response with human oversight.' : 'Simulated operations. Authoritative backend snapshots. Explicit human control.'}</p></div><div className="button-row"><button disabled={store.busy} onClick={() => { store.refresh(); activity.refresh(); runtime.refresh(); }}>Refresh data</button><button className="primary" onClick={() => { setCreating(true); store.setSelectedId(''); go('incidents'); }}>+ New incident</button></div></div>
         <section className="health-strip" aria-label="System health"><div role="status"><span className={`status-dot ${status === 'connected' ? '' : 'offline'}`} /><strong>{status === 'loading' ? 'Connecting to backend' : status === 'connected' ? 'Backend is healthy' : 'Backend is unavailable'}</strong></div><span>{status === 'connected' ? `API ${health.version}` : 'Health check pending or unavailable'}</span><span className="micro-tag">{runtime.data ? label(runtime.data.mode) : 'Provider unavailable'}</span><button disabled={status === 'loading'} onClick={() => setAttempt(value => value + 1)}>Refresh status</button></section>

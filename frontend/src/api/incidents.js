@@ -4,7 +4,7 @@ async function request(path = '', options = {}) {
   try {
     const response = await fetch(`/api/v1/incidents${path}`, {
       ...options, signal: controller.signal,
-      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include', headers: { 'Content-Type': 'application/json' },
     });
     const data = await response.json();
     if (!response.ok) {

@@ -1,15 +1,16 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 
 from app.integrations.gemini import ProviderError
 from app.services.incidents import WorkflowError
+from app.api.auth import current_user
 
 router = APIRouter(tags=["MCP tools"])
 
 
 @router.get("/tools")
-def registry(request: Request):
+def registry(request: Request, user=Depends(current_user)):
     try:
         return request.app.state.incident_service.tools.discover()
     except ProviderError as exc:
@@ -17,7 +18,7 @@ def registry(request: Request):
 
 
 @router.get("/tools/history")
-def history(request: Request, incident_id: UUID | None = None):
+def history(request: Request, incident_id: UUID | None = None, user=Depends(current_user)):
     tools = request.app.state.incident_service.tools
     with tools.lock:
         return {"status": tools.status, "transport": "stdio", "infrastructure": "simulated",

@@ -1,10 +1,37 @@
 ﻿# OpsPilot AI project status
 
-Last updated: **2026-12-24**
+Last updated: **2026-12-26**
 
-Current phase: **Phase 6 — locally accepted; final release checks complete**
+## Authentication redesign — 2026-12-26
 
-Application version: **0.6.0**
+Implemented and browser-verified the authentication redesign without changing dashboard presentation or workflow contracts.
+
+- Replaced the stretched dark sign-in form with a responsive enterprise auth card: purple/white gradient, organic wave decoration, OpsPilot AI branding, icon inputs, password visibility controls, polished focus/hover states and mobile layout.
+- Added sign-in/sign-up tabs. Sign-in accepts username or email, has client-side password requirements, remember-me cookie handling, loading/error states and secure HttpOnly cookie sessions. No password-recovery link was added because no secure email recovery infrastructure exists.
+- Added server-validated registration for full name, username, email, password and confirmation. New users are assigned `Viewer` server-side; role is not accepted from the public registration payload. Duplicate username/email returns `409` and is shown in the form.
+- Added PostgreSQL auth tables and a PostgreSQL-backed auth service for explicit `OPSPILOT_PERSISTENCE_BACKEND=postgresql`; memory/default development mode continues using the existing `.data/auth.sqlite3` store. Passwords remain scrypt-hashed, refresh tokens rotate and are revocable, JWTs now include a unique `jti`, and auth audit events remain recorded.
+- Fixed the generic validation experience by aligning frontend payloads with backend Pydantic contracts. Also fixed a pre-existing React hook-order crash revealed after successful login by moving auth-gated returns after unconditional hooks.
+- Follow-up browser validation now identifies invalid autofilled usernames (for example an email entered into the username field) inline, and normalizes structured backend validation errors instead of showing only a generic banner.
+- Auth 422 responses now expose only safe field/message pairs to the auth form; the browser verified `not-an-email` renders inline as `Enter a valid email address.` while non-auth validation remains generic.
+- Updated the auth visual palette to match the existing dashboard: green/teal gradients, white surfaces, green focus states, tabs, icons, strength bars and CTA shadows. Frontend production build passed after the palette change.
+- Reduced the minimum password length from 12 to 8 characters consistently in backend registration/login schemas and frontend strength validation, while retaining mixed-case, number, symbol, hashing and session protections.
+
+### Actual validation
+
+| Date | Check | Actual result |
+| --- | --- | --- |
+| 2026-12-26 | Focused backend auth tests | **2 passed**; one JWT rotation edge case fixed by adding unique `jti` claims |
+| 2026-12-26 | Frontend tests | **45 passed**, 9 files |
+| 2026-12-26 | Frontend production build | **Passed**, Vite 7.3.8 |
+| 2026-12-26 | Browser sign-up/login | New Viewer registration succeeded and redirected to the existing dashboard; email login succeeded; invalid credentials returned `401` with `Invalid credentials`; duplicate registration returned `409` with `Username or email is already registered` |
+| 2026-12-26 | Browser layout | Desktop auth card, sign-in/sign-up states, password controls and dashboard handoff inspected in the shared local browser; mobile viewport not separately inspected |
+| 2026-12-26 | PostgreSQL runtime | Auth implementation and migration added; no PostgreSQL-backed runtime check claimed in this session |
+
+Modified auth-related files: `backend/app/api/auth.py`, `backend/app/services/auth.py`, `backend/app/main.py`, `backend/migrations/versions/0002_phase6_acceptance.py`, `frontend/src/api/auth.js`, `frontend/src/components/Login.jsx`, `frontend/src/styles.css`, and `frontend/src/App.jsx`. No Gemini calls, deployment, GitHub push, or dashboard redesign was performed.
+
+Current phase: **Phase 7 — implementation complete; acceptance blocked by local toolchain availability**
+
+Application version: **0.6.0** (Phase 7 version bump deferred until acceptance)
 
 Default reasoning: **deterministic_mock**. All infrastructure operations remain simulated and approval-gated. **Phases 1–6 are locally accepted with the limitations below. Phase 7 has not started.**
 
@@ -402,6 +429,32 @@ Then run `& .\\.venv\\Scripts\\python.exe -m alembic -c alembic.ini upgrade head
 2. Run `alembic upgrade head` and add/run isolated PostgreSQL integration tests for migration, rollback, persistence, pending approval resume, restart recovery, concurrent approval locking and duplicate remediation protection.
 3. Exercise SSE with actual backend events, reconnect and missed-event recovery, then run full mock HTTP workflows, RAG/MCP smoke, browser verification, Ruff, `pip check`, frontend tests and build.
 4. Only if all checks pass, update runtime/package metadata and documentation to **0.6.0**. Do not start Phase 7.
+
+## Phase 7 implementation — 2026-12-25
+
+Implemented security, authentication, Docker packaging and CI configuration on top of the accepted Phase 6 baseline. Version remains **0.6.0** because acceptance is blocked; the requested 0.7.0 bump is deferred.
+
+### Completed
+
+- Added HttpOnly-cookie and bearer-compatible JWT authentication with scrypt password hashing, short-lived access tokens, rotating seven-day refresh tokens, revocation, logout, current-user, and token-gated one-time initial setup. Auth data and audit events persist in `.data/auth.sqlite3`; no credentials were printed or changed.
+- Added Admin/Operator/Viewer RBAC across incident, approval, knowledge, tool, and SSE endpoints. Approval audit entries associate the decision with the authenticated user. Authentication attempts are rate-limited and validation/errors are sanitized.
+- Added configurable CORS credentials, security headers, deterministic liveness/readiness endpoints, and retained exact-plan/version approval and duplicate-execution behavior.
+- Added frontend sign-in/sign-out and role-aware authenticated workspace identity. Existing SSE uses authenticated cookies, preserving replay/reconnect/snapshot behavior without URL tokens.
+- Added non-root backend/frontend Dockerfiles, Compose PostgreSQL and persistent volumes, health checks, startup dependency, `.dockerignore`, and a GitHub Actions workflow covering backend lint/tests/pip check, PostgreSQL service, frontend tests/build, Gitleaks and npm audit.
+- Added focused auth service tests in `backend/tests/test_auth.py`.
+
+### Verification and limitations
+
+| Check | Result |
+| --- | --- |
+| Frontend tests | **45 passed**, 9 files |
+| Frontend production build | **Passed**, 45 modules |
+| Backend syntax compilation | **Passed** using available Python 3.14 executable; this is not the required project `.venv` validation |
+| Backend focused/full pytest, Ruff, pip check | **Blocked**: required `.venv/Scripts/python.exe` points to inaccessible `C:\Users\user\AppData\Local\Programs\Python\Python313\python.exe`; fallback Python has no pytest/Ruff and was not used as project validation |
+| Docker Compose/container validation | **Blocked/unavailable**: Docker CLI/engine is not installed or available |
+| Live Gemini, deployment, GitHub push | Not run, per Phase 7 restrictions |
+
+Acceptance remains **blocked**, so this status records implementation and version metadata but does not claim full Phase 7 acceptance. Restore the existing root Python 3.13 environment and Docker, then run the mandated backend regression/PostgreSQL, Ruff, pip check and Compose validation before declaring acceptance.
 
 ## Historical evidence
 

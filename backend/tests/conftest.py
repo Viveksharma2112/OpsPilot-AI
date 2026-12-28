@@ -5,6 +5,7 @@ import os
 import re
 
 import pytest
+from pydantic import SecretStr
 
 # Set before app.main is imported during collection; never consult live provider/DB defaults.
 os.environ["OPSPILOT_LLM_PROVIDER"] = "deterministic_mock"
@@ -31,7 +32,8 @@ def offline_app(monkeypatch, tmp_path):
     from app.core.config import Settings
     from app.services.knowledge import KnowledgeService
     settings = Settings(_env_file=None, llm_provider="deterministic_mock",
-                        data_dir=tmp_path, GEMINI_API_KEY=None)
+                        data_dir=tmp_path, GEMINI_API_KEY=None,
+                        admin_setup_token=SecretStr("test-setup-token-123456"))
     monkeypatch.setattr("app.main.get_settings", lambda: settings)
     # Legacy unit tests isolate adapters; test_mcp exercises real stdio explicitly.
     monkeypatch.setattr("app.main.make_tools", lambda settings: None)

@@ -29,6 +29,11 @@ class Settings(BaseSettings):
     metric_retention: int = Field(default=2400, ge=100, le=100000)
     stream_heartbeat_seconds: int = Field(default=15, ge=5, le=60)
     data_dir: Path = Path(__file__).resolve().parents[3] / ".data"
+    auth_secret: SecretStr = Field(default=SecretStr("development-only-change-this-secret-32chars"),
+                                   exclude=True, repr=False)
+    admin_setup_token: SecretStr | None = Field(default=None, exclude=True, repr=False)
+    access_token_minutes: int = Field(default=15, ge=5, le=60)
+    refresh_token_days: int = Field(default=7, ge=1, le=30)
 
     @field_validator("data_dir")
     @classmethod

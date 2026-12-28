@@ -2,11 +2,12 @@ import asyncio
 import json
 from uuid import UUID
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 
 from app.schemas.incident import ApprovalDecision, CreateIncident, HistoryEvent, IncidentResponse
 from app.services.incidents import IncidentService
+from app.api.auth import current_user, require_roles
 
 router = APIRouter(prefix="/incidents", tags=["simulated incidents"])
 
@@ -16,32 +17,36 @@ def service(request: Request) -> IncidentService:
 
 
 @router.post("", response_model=IncidentResponse, status_code=201)
-def create_incident(body: CreateIncident, request: Request):
+def create_incident(body: CreateIncident, request: Request, user=Depends(require_roles("Admin", "Operator"))):
     return {"incident": service(request).create(body)}
 
 
 @router.get("", response_model=list[IncidentResponse])
-def list_incidents(request: Request):
+def list_incidents(request: Request, user=Depends(current_user)):
     return [{"incident": state} for state in service(request).list()]
 
 
 @router.get("/{incident_id}", response_model=IncidentResponse)
-def get_incident(incident_id: UUID, request: Request):
+def get_incident(incident_id: UUID, request: Request, user=Depends(current_user)):
     return {"incident": service(request).get(str(incident_id))}
 
 
 @router.post("/{incident_id}/start", response_model=IncidentResponse)
-def start_workflow(incident_id: UUID, request: Request):
+def start_workflow(incident_id: UUID, request: Request, user=Depends(require_roles("Admin", "Operator"))):
     return {"incident": service(request).start(str(incident_id))}
 
 
 @router.post("/{incident_id}/approval", response_model=IncidentResponse)
-def decide_remediation(incident_id: UUID, body: ApprovalDecision, request: Request):
-    return {"incident": service(request).decide(str(incident_id), body)}
+def decide_remediation(incident_id: UUID, body: ApprovalDecision, request: Request,
+                      user=Depends(require_roles("Admin", "Operator"))):
+    result = service(request).decide(str(incident_id), body)
+    request.app.state.auth._audit(user["id"], "approval_decision", str(incident_id),
+                                  {"approved": body.approved, "plan_version": body.plan_version})
+    return {"incident": result}
 
 
 @router.get("/{incident_id}/history", response_model=list[HistoryEvent])
-def get_history(incident_id: UUID, request: Request):
+def get_history(incident_id: UUID, request: Request, user=Depends(current_user)):
     return service(request).get(str(incident_id))["history"]
 
 
@@ -49,6 +54,7 @@ def get_history(incident_id: UUID, request: Request):
 async def stream_events(incident_id: UUID, request: Request):
     from starlette.concurrency import run_in_threadpool
 
+    current_user(request)
     hub = request.app.state.event_hub
     incident_id = str(incident_id)
     await run_in_threadpool(service(request).get, incident_id)

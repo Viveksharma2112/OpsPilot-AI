@@ -186,6 +186,15 @@ def test_api_lifecycle_validation_conflicts_and_history():
     async def run():
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app()),
                                     base_url="http://test") as client:
+            setup = await client.post("/api/v1/auth/setup", json={
+                "username": "admin", "password": "correct horse battery",
+                "role": "Admin", "setup_token": "test-setup-token-123456",
+            })
+            assert setup.status_code == 201
+            login = await client.post("/api/v1/auth/login", json={
+                "username": "admin", "password": "correct horse battery",
+            })
+            assert login.status_code == 200
             prefix = "/api/v1/incidents"
             invalid = await client.post(prefix, json={"title": "x", "scenario": "arbitrary"})
             assert invalid.status_code == 422

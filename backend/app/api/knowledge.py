@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 
 from app.schemas.knowledge import KnowledgeDocument, KnowledgeQuery
 from app.services.incidents import WorkflowError
+from app.api.auth import current_user, require_roles
 
 router = APIRouter(tags=["knowledge and runtime"])
 
@@ -16,7 +17,7 @@ def knowledge_call(operation):
 
 
 @router.get("/runtime")
-def runtime(request: Request):
+def runtime(request: Request, user=Depends(current_user)):
     settings = request.app.state.settings
     provider = request.app.state.incident_service.provider
     return {"provider": provider.name, "mode": "live_llm" if provider.name == "gemini"
@@ -30,28 +31,28 @@ def runtime(request: Request):
 
 
 @router.get("/knowledge")
-def documents(request: Request):
+def documents(request: Request, user=Depends(current_user)):
     return knowledge_call(request.app.state.knowledge.list_documents)
 
 
 @router.post("/knowledge", status_code=201)
-def ingest(body: KnowledgeDocument, request: Request):
+def ingest(body: KnowledgeDocument, request: Request, user=Depends(require_roles("Admin"))):
     return knowledge_call(lambda: request.app.state.knowledge.ingest(body))
 
 
 @router.post("/knowledge/seed")
-def seed(request: Request):
+def seed(request: Request, user=Depends(require_roles("Admin"))):
     return knowledge_call(request.app.state.knowledge.seed)
 
 
 @router.post("/knowledge/search")
-def search(body: KnowledgeQuery, request: Request):
+def search(body: KnowledgeQuery, request: Request, user=Depends(current_user)):
     return knowledge_call(lambda: request.app.state.knowledge.search(
         body.query, body.scenario, body.limit,
     ))
 
 
 @router.delete("/knowledge/{document_id}")
-def delete(document_id: str, request: Request):
+def delete(document_id: str, request: Request, user=Depends(require_roles("Admin"))):
     knowledge_call(lambda: request.app.state.knowledge.delete(document_id))
     return {"deleted": document_id}

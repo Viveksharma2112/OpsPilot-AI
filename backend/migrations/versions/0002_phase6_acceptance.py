@@ -13,6 +13,22 @@ depends_on = None
 
 
 def upgrade():
+    op.execute("""
+    CREATE TABLE IF NOT EXISTS auth_users (
+        id VARCHAR(32) PRIMARY KEY, username VARCHAR(40) UNIQUE NOT NULL,
+        email VARCHAR(254) UNIQUE NOT NULL, full_name VARCHAR(120) NOT NULL,
+        password_hash TEXT NOT NULL, role VARCHAR(20) NOT NULL DEFAULT 'Viewer',
+        created_at TIMESTAMP WITH TIME ZONE NOT NULL, disabled BOOLEAN NOT NULL DEFAULT FALSE
+    );
+    CREATE TABLE IF NOT EXISTS refresh_tokens (
+        token_hash VARCHAR(64) PRIMARY KEY, user_id VARCHAR(32) NOT NULL REFERENCES auth_users(id),
+        expires_at BIGINT NOT NULL, revoked_at BIGINT, replaced_by VARCHAR(64)
+    );
+    CREATE TABLE IF NOT EXISTS auth_audit (
+        id BIGSERIAL PRIMARY KEY, user_id VARCHAR(32), action VARCHAR(40) NOT NULL,
+        target VARCHAR(120), metadata JSONB NOT NULL DEFAULT '{}', occurred_at TIMESTAMP WITH TIME ZONE NOT NULL
+    );
+    """)
     op.create_table("legacy_execution_reservations",
                     sa.Column("incident_id", sa.String(36), primary_key=True),
                     sa.Column("plan_version", sa.Integer(), primary_key=True))
